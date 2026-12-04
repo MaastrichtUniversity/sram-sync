@@ -1,6 +1,22 @@
-FROM python:3.14
+FROM python:3.14-slim-trixie AS dependencies
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc git libc6-dev libldap2-dev libsasl2-dev libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt /build/requirements.txt
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install --no-cache-dir -r /build/requirements.txt \
+    && /opt/venv/bin/python -m pip check
+
+FROM python:3.14-slim-trixie
 
 WORKDIR /opt/app
+ENV PATH="/opt/venv/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends libldap2 libldap-common libsasl2-modules \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=dependencies /opt/venv /opt/venv
 
 # Conditionally trust the custom DataHub *Dev/Test-only* Certificate Authority (CA) for iRODS-SSL-connections
 ADD ssl-dev/test_only_dev_irods_dh_ca_cert.pem /tmp/test_only_dev_irods_dh_ca_cert.pem
@@ -15,17 +31,6 @@ RUN if [ "${SSL_ENV}" != "acc" ] && [ "${SSL_ENV}" != "prod" ]; then \
         echo "Not in dev environment: Skipping update of the CA-rootstore" ; \
     fi \
  && rm -f /tmp/test_only_dev_irods_dh_ca_cert.pem
-
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    libldap2-dev \
-    libsasl2-dev \
-    libssl-dev \
-    libldap-common
-
-# Python requirements
-ADD requirements.txt /opt
-RUN pip install -r /opt/requirements.txt
 
 # /dh_is_ready.sh will print READY if sram-sync has run at least once
 ADD dh_is_ready.sh /dh_is_ready.sh
