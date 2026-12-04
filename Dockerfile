@@ -4,16 +4,17 @@ WORKDIR /opt/app
 
 # Conditionally trust the custom DataHub *Dev/Test-only* Certificate Authority (CA) for iRODS-SSL-connections
 ADD ssl-dev/test_only_dev_irods_dh_ca_cert.pem /tmp/test_only_dev_irods_dh_ca_cert.pem
-ARG SSL_ENV
+ARG SSL_ENV=prod
 # Note: Python docker image is Debian-based. So, 'dash' as /bin/sh.
 #       Strict POSIX-compliant.
-RUN if [ $SSL_ENV != "acc" ] && [ $SSL_ENV != "prod" ]; then \
+RUN if [ "${SSL_ENV}" != "acc" ] && [ "${SSL_ENV}" != "prod" ]; then \
         echo "Adding custom DataHub iRODS-CA-certificate to the CA-rootstore (FOR DEV & TEST ONLY!)..." ; \
         cp /tmp/test_only_dev_irods_dh_ca_cert.pem /usr/local/share/ca-certificates/test_only_dev_irods_dh_ca_cert.crt ; \
         update-ca-certificates ; \
     else \
         echo "Not in dev environment: Skipping update of the CA-rootstore" ; \
-    fi
+    fi \
+ && rm -f /tmp/test_only_dev_irods_dh_ca_cert.pem
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
@@ -32,6 +33,9 @@ ADD dh_is_ready.sh /dh_is_ready.sh
 # This keeps track of the amount of runs, which is used for the development is_ready.sh script
 RUN touch /var/run/sram-syncs
 RUN chmod a+w /var/run/sram-syncs
+
+# Application code
+COPY *.py /opt/app/
 
 # Entry point
 ADD bootstrap.sh /opt
